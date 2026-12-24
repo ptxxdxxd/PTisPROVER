@@ -26,7 +26,8 @@ def cross_check(*args: str | Path) -> subprocess.CompletedProcess[str]:
 
 def test_cvc5_agrees_on_every_example_and_fixture_query() -> None:
     rubrics = sorted((ROOT / "examples").glob("*.toml")) + sorted(ORIGINAL.glob("*.toml"))
-    completed = cross_check("--strict", *rubrics)
+    edit = [ROOT / "examples" / f"{name}.toml" for name in ("coding_agent", "coding_agent_fixed")]
+    completed = cross_check("--strict", "--diff", *edit, *rubrics)
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert ", 0 undecided, 0 disagree" in completed.stdout
 

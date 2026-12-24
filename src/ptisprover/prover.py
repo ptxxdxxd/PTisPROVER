@@ -42,6 +42,7 @@ from ptisprover.smt import (
     Session,
     Unknown,
     Unsat,
+    smt2_files,
     solver_name,
 )
 from ptisprover.sorts import BOOL
@@ -66,17 +67,7 @@ class Proof:
 
     def smt2_files(self) -> dict[str, str]:
         """File name -> SMT-LIB2 text for every query, headed by the question and Z3's answer."""
-        files = {}
-        for number, query in enumerate(self.queries, start=1):
-            if query.smt2 is None:
-                raise ValueError("prove was not called with keep_smt2=True")
-            files[f"query-{number:03}.smt2"] = (
-                f"; rubric: {self.report.rubric_id}\n"
-                f"; question: {query.label}\n"
-                f"; z3: {query.answer.value}\n"
-                f"{query.smt2}"
-            )
-        return files
+        return smt2_files(self.queries, self.report.rubric_id)
 
 
 def prove(rubric: Rubric, *, budget: int = DEFAULT_BUDGET, keep_smt2: bool = False) -> Proof:

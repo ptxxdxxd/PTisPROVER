@@ -98,6 +98,18 @@ MUTATIONS = [
         "admissible = [r.formula for r in high.domain]",
     ),
     Mutation(
+        "diff reports a fall as a rise",
+        "score_diff.py",
+        "rise = widest_gap(session, before, after,",
+        "rise = widest_gap(session, after, before,",
+    ),
+    Mutation(
+        "diff ignores the invariants when it asks what they protect",
+        "score_diff.py",
+        "            *after.invariants.values(),\n",
+        "",
+    ),
+    Mutation(
         "replay stops checking the assumptions",
         "search.py",
         "if not assessment.admissible:",

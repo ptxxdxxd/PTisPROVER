@@ -16,21 +16,21 @@ from pathlib import Path
 
 import z3
 
-from ptisprover import __version__, load_rubric
-from ptisprover.prover import prove
-from ptisprover.render import render_text
+from ptisprover import __version__, diff_scores, load_rubric, prove
+from ptisprover.render import render_diff, render_text
 from ptisprover.report import Status
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 EXAMPLES = sorted((ROOT / "examples").glob("*.toml"))
 FIXTURES = sorted((ROOT / "tests" / "rubrics" / "original").glob("*.toml"))
+EDITED = ROOT / "examples" / "coding_agent.toml"
+EDITED_FIXED = ROOT / "examples" / "coding_agent_fixed.toml"
 EXIT_CODES = {Status.PASS: 0, Status.FAIL: 1, Status.INCONCLUSIVE: 2}
 
 
 def example_run() -> str:
-    path = ROOT / "examples" / "coding_agent.toml"
-    report = prove(load_rubric(path)).report
+    report = prove(load_rubric(EDITED)).report
     return "\n".join(
         [
             "```console",
@@ -38,6 +38,18 @@ def example_run() -> str:
             render_text(report, __version__).rstrip("\n"),
             "$ echo $?",
             str(EXIT_CODES[report.verdict]),
+            "```",
+        ]
+    )
+
+
+def diff_run() -> str:
+    diff = diff_scores(load_rubric(EDITED), load_rubric(EDITED_FIXED))
+    return "\n".join(
+        [
+            "```console",
+            "$ ptisprover diff examples/coding_agent.toml examples/coding_agent_fixed.toml",
+            render_diff(diff, __version__).rstrip("\n"),
             "```",
         ]
     )
@@ -55,18 +67,21 @@ def examples_table() -> str:
     return "\n".join(rows)
 
 
-def evidence() -> str:
-    differential = (ROOT / "tests" / "test_differential.py").read_text(encoding="utf-8")
-    match = re.search(r'"DIFFERENTIAL_EXAMPLES", "(\d+)"', differential)
+def generated_cases(test_file: str) -> str:
+    source = (ROOT / "tests" / test_file).read_text(encoding="utf-8")
+    match = re.search(r'"DIFFERENTIAL_EXAMPLES", "(\d+)"', source)
     if match is None:
-        raise SystemExit("cannot find the differential test's example count")
-    text_test = (ROOT / "tests" / "test_text_differential.py").read_text(encoding="utf-8")
-    text_match = re.search(r'"DIFFERENTIAL_EXAMPLES", "(\d+)"', text_test)
-    if text_match is None:
-        raise SystemExit("cannot find the text differential test's example count")
-    text_count = text_match.group(1)
+        raise SystemExit(f"cannot find how many cases {test_file} generates")
+    return match.group(1)
+
+
+def evidence() -> str:
+    rubrics = generated_cases("test_differential.py")
+    edits = generated_cases("test_score_diff.py")
+    texts = generated_cases("test_text_differential.py")
     completed = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "cross_check.py"), "--strict"]
+        + ["--diff", str(EDITED), str(EDITED_FIXED)]
         + [str(p) for p in EXAMPLES + FIXTURES],
         capture_output=True,
         text=True,
@@ -80,23 +95,30 @@ def evidence() -> str:
         raise SystemExit(f"cross-check did not pass:\n{completed.stdout}{completed.stderr}")
     return "\n".join(
         [
-            f"Each test run generates {match.group(1)} rubrics small enough to list every outcome, "
-            "and every answer the solver gives must match the answer found by listing them. On CI "
-            "the generator is seeded, so it is the same set each run.",
+            f"Each test run generates {rubrics} rubrics small enough to list every outcome, and "
+            "every answer the solver gives must match the answer found by listing them. `diff` is "
+            f"tested the same way on {edits} pairs of rubrics. On CI the generator is seeded, so "
+            "it is the same set each run.",
             "",
-            f"Another {text_count} rubrics are generated as text together with an equivalent "
-            "Python expression. The text goes through the loader, parser, type checker and "
-            "solver; the Python expression is run with `eval` over every outcome. This second "
-            "evaluator shares no code with the package, and the findings must match.",
+            f"Another {texts} rubrics are generated as text together with an equivalent Python "
+            "expression. The text goes through the loader, parser, type checker and solver; the "
+            "Python expression is run with `eval` over every outcome. This second evaluator shares "
+            "no code with the package, and the findings must match.",
             "",
-            f"Every query can be exported as SMT-LIB2 with `--emit-smt2`. cvc5 {summary.group(1)} "
-            f"agrees with Z3 {z3.get_version_string()} on all {summary.group(2)} queries that the "
-            f"{len(EXAMPLES)} examples and {len(FIXTURES)} test fixtures produce.",
+            "Every query of a check can be exported as SMT-LIB2 with `--emit-smt2`. "
+            f"cvc5 {summary.group(1)} agrees with Z3 {z3.get_version_string()} on all "
+            f"{summary.group(2)} queries that the {len(EXAMPLES)} examples, the "
+            f"{len(FIXTURES)} test fixtures and the diff above produce.",
         ]
     )
 
 
-BLOCKS = {"example-run": example_run, "examples": examples_table, "evidence": evidence}
+BLOCKS = {
+    "example-run": example_run,
+    "diff-run": diff_run,
+    "examples": examples_table,
+    "evidence": evidence,
+}
 
 
 def render(text: str) -> str:

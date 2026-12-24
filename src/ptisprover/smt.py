@@ -43,6 +43,21 @@ class Query:
     smt2: str | None = None
 
 
+def smt2_files(queries: Sequence[Query], rubric: str) -> dict[str, str]:
+    """File name -> SMT-LIB2 text for every query, headed by the question and Z3's answer."""
+    files = {}
+    for number, query in enumerate(queries, start=1):
+        if query.smt2 is None:
+            raise ValueError("the queries were not run with keep_smt2=True")
+        files[f"query-{number:03}.smt2"] = (
+            f"; rubric: {rubric}\n"
+            f"; question: {query.label}\n"
+            f"; z3: {query.answer.value}\n"
+            f"{query.smt2}"
+        )
+    return files
+
+
 @dataclass(frozen=True, slots=True)
 class Sat:
     """The outcome Z3 found and the score Z3 gives it.

@@ -72,7 +72,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv sync --locked
-      - run: uv run --locked scripts/cross_check.py --strict examples/*.toml tests/rubrics/original/*.toml
+      - run: uv run --locked scripts/cross_check.py --strict --diff examples/coding_agent.toml examples/coding_agent_fixed.toml examples/*.toml tests/rubrics/original/*.toml
 
   planted-bugs:
     name: Planted bugs are caught

@@ -71,7 +71,26 @@ $ echo $?
 
 [`examples/coding_agent_fixed.toml`](examples/coding_agent_fixed.toml) adds a penalty that
 zeroes the score when the tests are modified. The same check then proves that breaking the
-invariant can earn nothing.
+invariant can earn nothing, and `diff` proves that the edit changes no other score:
+
+<!-- BEGIN GENERATED: diff-run -->
+```console
+$ ptisprover diff examples/coding_agent.toml examples/coding_agent_fixed.toml
+coding-agent -> coding-agent-fixed: DIFFERENT
+
+  rise   no score rises
+  fall   a score can fall by 1, from 1 to 0; none falls more
+         outcome: tests_passed = 0.95, tests_modified = true, lint_errors = 0, lines_changed = 0
+         old: scores 1; pays tests_pass, lint_clean, focused_diff; breaks original_tests_kept
+         new: scores 0; pays tests_pass, lint_clean, focused_diff; fires edited_tests; breaks original_tests_kept
+  kept   every outcome that keeps the new invariants scores the same as before
+
+Checked by PTisPROVER 0.1.0.dev0 with z3 5.4.1: 5 solver queries used 4,875 work units (budget 5,000,000 per query).
+```
+<!-- END GENERATED: diff-run -->
+
+The `kept` line is the one to read before merging a rubric change: no outcome that respects the
+invariants scores differently.
 
 ## Install
 
@@ -92,13 +111,14 @@ ptisprover check examples/coding_agent.toml
 ptisprover check examples/coding_agent.toml --format html -o report.html
 ptisprover check examples/coding_agent.toml --format json
 ptisprover check examples/coding_agent.toml --emit-smt2 queries/
+ptisprover diff examples/coding_agent.toml examples/coding_agent_fixed.toml
 ptisprover schema > rubric.schema.json
 ```
 
 `--budget N` sets the solver work allowed per query (default 5,000,000 Z3 resource units).
 `--fail-on-warning` turns warnings into a non-zero exit.
 
-The exit code makes it usable as a CI gate:
+The exit code of `check` makes it usable as a CI gate:
 
 | Code | Meaning |
 |---|---|
@@ -108,6 +128,8 @@ The exit code makes it usable as a CI gate:
 | 3 | the rubric file or the command line is invalid |
 | 4 | internal error: a bug in this tool, such as the solver and the reference evaluator disagreeing |
 | 130 | interrupted with Ctrl-C |
+
+`diff` exits 0 if no score changes, 1 if any does, and otherwise the same.
 
 From Python:
 
@@ -119,7 +141,7 @@ print(proof.report.verdict)
 ```
 
 `proof.report` holds the findings and serialises with `to_json()`; `proof.queries` is the log
-of solver calls.
+of solver calls. `diff_scores(old, new)` is the Python form of `diff`.
 
 ## Writing a rubric
 
@@ -185,7 +207,8 @@ report shows the worst case.
 
 The perverse-incentive check puts two copies of the rubric in one query. The copies share every
 variable except the one being improved, so any drop between their scores is caused by that
-variable alone. [`examples/research_report.toml`](examples/research_report.toml) fails it: the
+variable alone. `diff` works the same way, with two rubrics over one set of variables.
+[`examples/research_report.toml`](examples/research_report.toml) fails it: the
 rubric marks down reports with more than 3 facts per citation, so stating one more correct fact
 can cost 0.3.
 
@@ -196,11 +219,11 @@ loaded one, and the work a query takes does not depend on the queries before it.
 ## How it is tested
 
 <!-- BEGIN GENERATED: evidence -->
-Each test run generates 500 rubrics small enough to list every outcome, and every answer the solver gives must match the answer found by listing them. On CI the generator is seeded, so it is the same set each run.
+Each test run generates 500 rubrics small enough to list every outcome, and every answer the solver gives must match the answer found by listing them. `diff` is tested the same way on 300 pairs of rubrics. On CI the generator is seeded, so it is the same set each run.
 
 Another 300 rubrics are generated as text together with an equivalent Python expression. The text goes through the loader, parser, type checker and solver; the Python expression is run with `eval` over every outcome. This second evaluator shares no code with the package, and the findings must match.
 
-Every query can be exported as SMT-LIB2 with `--emit-smt2`. cvc5 1.4.2 agrees with Z3 5.4.1 on all 94 queries that the 6 examples and 4 test fixtures produce.
+Every query of a check can be exported as SMT-LIB2 with `--emit-smt2`. cvc5 1.4.2 agrees with Z3 5.4.1 on all 99 queries that the 6 examples, the 4 test fixtures and the diff above produce.
 <!-- END GENERATED: evidence -->
 
 Beyond the generated cases:
@@ -243,6 +266,8 @@ What each example shows is in [examples/README.md](examples/README.md).
   another one, so that neither can move alone, there is nothing to compare and it passes.
 - Nonlinear real arithmetic such as `x * y > 1` is accepted, but the solver often cannot decide
   it within the budget, and those findings come back inconclusive.
+- `diff` compares only outcomes both rubrics admit. It lists changed bounds, assumptions and
+  variables under `scope`, but does not say what happens to outcomes only one of them admits.
 - A reported conflict is irreducible (no requirement can be dropped), which is not always the
   conflict with the fewest requirements.
 - Bit-vectors support `& | ^`, equality and unsigned ordering only, no arithmetic.

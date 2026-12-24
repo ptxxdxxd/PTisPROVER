@@ -149,6 +149,25 @@ checked, and bit-vectors cannot have one.
 If the assumptions stop *v* from changing while everything else stays put, no pair exists and the
 check passes. It says nothing about improvements that move several variables at once.
 
+## Comparing two rubrics
+
+`diff` encodes both rubrics over one set of variables. A variable with the same name in both is
+the same variable, and must have the same type. Write *D₁* and *D₂* for "admissible under the old
+rubric" and "under the new one", and *s₁* and *s₂* for the two scores. Every question is about
+outcomes in both *D₁* and *D₂*.
+
+1. Query: *D₁* and *D₂*. If unsat there is nothing to compare, which is reported as bad input. If
+   unknown, every answer below is undecided.
+2. Rise: the largest *s₂* − *s₁* above 0, searched for as in the perverse-incentive check.
+3. Fall: the largest *s₁* − *s₂* above 0, the same way.
+4. Kept: if either was found or undecided, and the new rubric has invariants, query: *D₁* and
+   *D₂* and every new invariant holds and *s₁* ≠ *s₂*. Unsat means the edit changes scores only
+   for outcomes that break an invariant.
+
+The result is `different` if a rise or a fall was found, `same` if both were proven impossible,
+and `inconclusive` otherwise. Bounds, variables and assumptions that differ are listed by
+comparing the declarations as written, without the solver.
+
 ## Conflicts
 
 When a query is unsat, the solver names a subset of the requirements that already conflict.

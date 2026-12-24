@@ -2,6 +2,7 @@
 
     python scripts/cross_check.py examples/*.toml       # run the checks, compare every query
     python scripts/cross_check.py out/                  # compare files written by --emit-smt2
+    python scripts/cross_check.py --diff old.toml new.toml
 
 A query both solvers decide must get the same answer; anything else exits 1.
 With --strict, a query Z3 decided and cvc5 could not also exits 1.
@@ -15,8 +16,8 @@ from pathlib import Path
 
 import cvc5
 
-from ptisprover import load_rubric
-from ptisprover.prover import prove
+from ptisprover import diff_scores, load_rubric, prove
+from ptisprover.smt import smt2_files
 
 CVC5_TIME_LIMIT_MS = 10_000
 
@@ -61,15 +62,30 @@ def queries(source: Path) -> dict[str, str]:
     return {f"{source}:{name}": text for name, text in proof.smt2_files().items()}
 
 
+def diff_queries(old: Path, new: Path) -> dict[str, str]:
+    diff = diff_scores(load_rubric(old), load_rubric(new), keep_smt2=True)
+    files = smt2_files(diff.queries, f"{diff.old.id} -> {diff.new.id}")
+    return {f"{old} -> {new}:{name}": text for name, text in files.items()}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("sources", nargs="+", type=Path, help="rubric files or --emit-smt2 dirs")
+    parser.add_argument("sources", nargs="*", type=Path, help="rubric files or --emit-smt2 dirs")
+    parser.add_argument(
+        "--diff", nargs=2, type=Path, metavar=("OLD", "NEW"), help="also compare two rubrics"
+    )
     parser.add_argument("--strict", action="store_true", help="fail if cvc5 cannot decide")
     args = parser.parse_args(argv)
 
+    batches = [queries(source) for source in args.sources]
+    if args.diff is not None:
+        batches.append(diff_queries(*args.diff))
+    if not batches:
+        parser.error("nothing to check")
+
     agreed = undecided = disagreed = 0
-    for source in args.sources:
-        for name, text in queries(source).items():
+    for batch in batches:
+        for name, text in batch.items():
             z3_answer = header(text, "z3")
             try:
                 cvc5_answer = solve_with_cvc5(text)

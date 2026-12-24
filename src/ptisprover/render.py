@@ -9,7 +9,9 @@ from html import escape
 from ptisprover import ir
 from ptisprover.exact import format_number
 from ptisprover.model import Rubric
-from ptisprover.report import Check, Example, Finding, Report, Status
+from ptisprover.report import Check, Example, Finding, Report, SolverStats, Status
+from ptisprover.score_diff import Change, ScoreDiff
+from ptisprover.search import ScoreGap, Why, undecided
 
 CHECK_NAMES: dict[Check, str] = {
     Check.OUTCOMES: "Possible outcomes",
@@ -47,8 +49,7 @@ def summary(report: Report) -> str:
     return ", ".join(parts)
 
 
-def solver_line(report: Report, version: str) -> str:
-    stats = report.solver
+def solver_line(stats: SolverStats, version: str) -> str:
     return (
         f"Checked by PTisPROVER {version} with {stats.solver}: {stats.queries} solver "
         f"queries used {stats.work:,} work units (budget {stats.budget_per_query:,} per query)."
@@ -143,8 +144,66 @@ def render_text(report: Report, version: str, *, color: bool = False) -> str:
                 f"{indent}  {requirement.path:<{width}}  {requirement.requires}"
                 for requirement in finding.conflict.requirements
             )
-    lines += ["", solver_line(report, version), ""]
+    lines += ["", solver_line(report.solver, version), ""]
     return "\n".join(lines)
+
+
+_CHANGE_ANSI = {
+    Change.SAME: _ANSI[Status.PASS],
+    Change.DIFFERENT: _ANSI[Status.WARN],
+    Change.INCONCLUSIVE: _ANSI[Status.INCONCLUSIVE],
+}
+
+
+def render_diff(diff: ScoreDiff, version: str, *, color: bool = False) -> str:
+    change = diff.change.upper()
+    if color:
+        change = f"{_CHANGE_ANSI[diff.change]}{change}{_RESET}"
+    lines = [f"{diff.old.id} -> {diff.new.id}: {change}", ""]
+    lines += _gap_lines("rise", diff.rise, old_is_low=True)
+    lines += _gap_lines("fall", diff.fall, old_is_low=False)
+    if diff.new.invariants:
+        lines += _kept_lines(diff)
+    lines += [f"  scope  {entry}" for entry in diff.scope]
+    lines += ["", solver_line(diff.solver, version), ""]
+    return "\n".join(lines)
+
+
+def _gap_lines(label: str, gap: ScoreGap | Why | None, *, old_is_low: bool) -> list[str]:
+    if gap is None:
+        return [f"  {label}   no score {label}s"]
+    if isinstance(gap, Why):
+        return [f"  {label}   {undecided(gap, f'any score {label}s')}"]
+    old, new = (gap.low, gap.high) if old_is_low else (gap.high, gap.low)
+    line = (
+        f"  {label}   a score can {label} by {format_number(gap.width)}, "
+        f"from {format_number(old.score)} to {format_number(new.score)}"
+    )
+    if gap.stopped is None:
+        line += f"; none {label}s more"
+    return [line, *_twice_lines(old, new)]
+
+
+def _kept_lines(diff: ScoreDiff) -> list[str]:
+    if diff.kept is None:
+        return ["  kept   every outcome that keeps the new invariants scores the same as before"]
+    if isinstance(diff.kept, Why):
+        what = "an outcome that keeps the new invariants can change score"
+        return [f"  kept   {undecided(diff.kept, what)}"]
+    return [
+        "  kept   an outcome that keeps the new invariants can change score",
+        *_twice_lines(diff.kept.old, diff.kept.new),
+    ]
+
+
+def _twice_lines(old: Example, new: Example) -> list[str]:
+    assignment = {**old.assignment, **new.assignment}
+    outcome = ", ".join(f"{name} = {show_value(value)}" for name, value in assignment.items())
+    return [
+        f"         outcome: {outcome}",
+        f"         old: {_scores_line(old)}",
+        f"         new: {_scores_line(new)}",
+    ]
 
 
 _CSS = """
@@ -284,7 +343,7 @@ def render_html(report: Report, rubric: Rubric, version: str) -> str:
     ]
     parts += [_finding_html(f) for f in report.findings]
     parts += ["</ul>", *_rubric_html(rubric)]
-    parts += [f"<footer><p>{escape(solver_line(report, version))}</p></footer>", "</main>"]
+    parts += [f"<footer><p>{escape(solver_line(report.solver, version))}</p></footer>", "</main>"]
     parts += ["</body>", "</html>", ""]
     return "\n".join(parts)
 

@@ -79,6 +79,14 @@ class SolverStats:
     queries: int
     work: int
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.solver,
+            "budget_per_query": self.budget_per_query,
+            "queries": self.queries,
+            "work": self.work,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class Report:
@@ -95,12 +103,7 @@ class Report:
             "rubric": self.rubric_id,
             "verdict": str(self.verdict),
             "counts": {str(s): n for s, n in self.counts().items()},
-            "solver": {
-                "name": self.solver.solver,
-                "budget_per_query": self.solver.budget_per_query,
-                "queries": self.solver.queries,
-                "work": self.solver.work,
-            },
+            "solver": self.solver.to_dict(),
             "findings": [_finding(f) for f in self.findings],
         }
 

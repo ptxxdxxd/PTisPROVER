@@ -9,12 +9,14 @@ from ptisprover.model import Condition, Criterion, Invariant, Penalty, Rubric, V
 from ptisprover.parser import parse_expression
 from ptisprover.prover import Proof, prove
 from ptisprover.report import Check, Finding, Report, Status
+from ptisprover.score_diff import Change, ScoreDiff, diff_scores
 from ptisprover.typecheck import check_condition
 
 __version__ = version("ptisprover")
 
 __all__ = [
     "Assessment",
+    "Change",
     "Check",
     "Condition",
     "Criterion",
@@ -26,11 +28,13 @@ __all__ = [
     "Report",
     "Rubric",
     "RubricError",
+    "ScoreDiff",
     "Status",
     "Variable",
     "__version__",
     "assess",
     "check_condition",
+    "diff_scores",
     "evaluate",
     "load_rubric",
     "loads_json",

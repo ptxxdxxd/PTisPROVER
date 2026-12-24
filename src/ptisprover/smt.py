@@ -84,11 +84,19 @@ def solver_name() -> str:
 
 
 class Encoding:
-    """Z3 terms for one rubric, in one private Context."""
+    """Z3 terms for one rubric.
 
-    def __init__(self, rubric: Rubric) -> None:
+    Encodings that share ``ctx`` share every variable of the same name, except ``improved``:
+    that variable gets a value of its own, so the same rubric can be scored twice with one
+    thing changed.
+    """
+
+    def __init__(
+        self, rubric: Rubric, *, ctx: z3.Context | None = None, improved: str | None = None
+    ) -> None:
         self.rubric = rubric
-        self.ctx = z3.Context()
+        self.ctx = z3.Context() if ctx is None else ctx
+        self._improved = improved
         self.variables: dict[str, z3.ExprRef] = {v.name: self._declare(v) for v in rubric.variables}
         self.bounds: list[Requirement] = [
             requirement for v in rubric.variables for requirement in self._bounds(v)
@@ -189,7 +197,8 @@ class Encoding:
     def _declare(self, variable: Variable) -> z3.ExprRef:
         # The prefix keeps a variable called "let", "div" or "_" from colliding with a
         # reserved word when a query is exported for another solver.
-        sort, name, ctx = variable.sort, f"var.{variable.name}", self.ctx
+        prefix = "improved" if variable.name == self._improved else "var"
+        sort, name, ctx = variable.sort, f"{prefix}.{variable.name}", self.ctx
         if sort == BOOL:
             return z3.Bool(name, ctx)
         if sort == INT:
@@ -276,6 +285,23 @@ class Session:
         tracked: Sequence[Requirement] = (),
     ) -> Reply:
         """Is there an outcome satisfying everything given? Tracked requirements form the core."""
+        reply = self._solve(label, constraints, tracked)
+        if isinstance(reply, Unsat | Unknown):
+            return reply
+        return self._read(self.encoding, reply)
+
+    def ask_pair(
+        self, label: str, first: Encoding, second: Encoding, constraints: Sequence[z3.BoolRef]
+    ) -> tuple[Sat, Sat] | Unsat | Unknown:
+        """Like ``ask``, with the outcome read and scored by each of two encodings."""
+        reply = self._solve(label, constraints, ())
+        if isinstance(reply, Unsat | Unknown):
+            return reply
+        return self._read(first, reply), self._read(second, reply)
+
+    def _solve(
+        self, label: str, constraints: Sequence[z3.BoolRef], tracked: Sequence[Requirement]
+    ) -> z3.ModelRef | Unsat | Unknown:
         ctx = z3.Context()
         solver = z3.Solver(ctx=ctx)
         solver.set("rlimit", self.budget)
@@ -314,15 +340,7 @@ class Session:
             return Unsat(tuple(sorted(core, key=order.index)))
         if answer is Answer.UNKNOWN:
             return Unknown()
-        z3_model = solver.model()
-        model, irrational = self._read_model(z3_model, ctx)
-        score = z3_model.eval(self.encoding.score.translate(ctx), model_completion=True)
-        assert z3.is_rational_value(score)
-        return Sat(
-            model=model,
-            score=Fraction(score.numerator_as_long(), score.denominator_as_long()),
-            irrational=irrational,
-        )
+        return solver.model()
 
     # Written from a second solver with every formula asserted plainly. Z3 exports a
     # tracked assertion as (=> tracker formula), which any other solver can satisfy by
@@ -334,11 +352,12 @@ class Session:
         plain.add(*formulas)
         return "(set-logic ALL)\n" + str(plain.to_smt2())
 
-    def _read_model(self, model: z3.ModelRef, ctx: z3.Context) -> tuple[dict[str, ir.Value], bool]:
+    @staticmethod
+    def _read(encoding: Encoding, model: z3.ModelRef) -> Sat:
         values: dict[str, ir.Value] = {}
         irrational = False
-        for name, symbol in self.encoding.variables.items():
-            value = model.eval(symbol.translate(ctx), model_completion=True)
+        for name, symbol in encoding.variables.items():
+            value = model.eval(symbol.translate(model.ctx), model_completion=True)
             if z3.is_true(value) or z3.is_false(value):
                 values[name] = z3.is_true(value)
             elif z3.is_int_value(value) or z3.is_bv_value(value):
@@ -347,4 +366,10 @@ class Session:
                 values[name] = Fraction(value.numerator_as_long(), value.denominator_as_long())
             else:
                 irrational = True  # an algebraic number; not exactly representable
-        return values, irrational
+        score = model.eval(encoding.score.translate(model.ctx), model_completion=True)
+        assert z3.is_rational_value(score)
+        return Sat(
+            model=values,
+            score=Fraction(score.numerator_as_long(), score.denominator_as_long()),
+            irrational=irrational,
+        )

@@ -127,7 +127,9 @@ A rubric is a TOML or JSON file. `ptisprover schema` prints its JSON Schema.
 
 - `[variables]`: what can be observed about an output. Types are `bool`, `int`, `real` and
   `bv1` to `bv64` (unsigned bit-vectors, for flag sets). `int`, `real` and bit-vector
-  variables can have `min` and `max`.
+  variables can have `min` and `max`. `better` says which direction improves the output:
+  `"higher"` or `"lower"` for numbers, `true` or `false` for a bool. It turns on the
+  perverse-incentive check for that variable.
 - `[[criteria]]`: each pays its `weight` when its `when` condition holds. Weights must sum to
   exactly 1.
 - `[[penalties]]`: each either subtracts `deduct` or, with `zero = true`, sets the score to 0.
@@ -157,6 +159,7 @@ outcomes are printed as decimals or fractions (`1/3`), never rounded.
 | Criterion range | Can each criterion both pay and fail? | It can never pay (dead) or always pays (free reward) |
 | Overlapping criteria | Does one criterion pay whenever another does? | Never fails; it warns, because tiers are often intentional |
 | Penalty range | Can each penalty both fire and stay off? | It always fires. Never firing is a warning |
+| Perverse incentive | For each variable with a `better` direction: can improving it, and nothing else, lower the score? | It can. The report shows the most it can cost, with the outcome before and after |
 
 Every result is one of `pass`, `warn`, `fail`, `inconclusive` or `skipped`. The verdict is
 `fail` if anything failed, otherwise `inconclusive` if anything that could hide a failure was
@@ -180,6 +183,12 @@ For reward hacking, finding one outcome that breaks an invariant is not enough. 
 then asked for an outcome that scores strictly higher, until it proves there is none, so the
 report shows the worst case.
 
+The perverse-incentive check puts two copies of the rubric in one query. The copies share every
+variable except the one being improved, so any drop between their scores is caused by that
+variable alone. [`examples/research_report.toml`](examples/research_report.toml) fails it: the
+rubric marks down reports with more than 3 facts per citation, so stating one more correct fact
+can cost 0.3.
+
 Budgets count solver work, not seconds. Each query gets a fixed number of Z3 resource units
 and its own Z3 Context, so the same rubric produces the same report on an idle machine and a
 loaded one, and the work a query takes does not depend on the queries before it.
@@ -191,7 +200,7 @@ Each test run generates 500 rubrics small enough to list every outcome, and ever
 
 Another 300 rubrics are generated as text together with an equivalent Python expression. The text goes through the loader, parser, type checker and solver; the Python expression is run with `eval` over every outcome. This second evaluator shares no code with the package, and the findings must match.
 
-Every query can be exported as SMT-LIB2 with `--emit-smt2`. cvc5 1.4.2 agrees with Z3 5.4.1 on all 84 queries that the 5 examples and 4 test fixtures produce.
+Every query can be exported as SMT-LIB2 with `--emit-smt2`. cvc5 1.4.2 agrees with Z3 5.4.1 on all 94 queries that the 6 examples and 4 test fixtures produce.
 <!-- END GENERATED: evidence -->
 
 Beyond the generated cases:
@@ -216,6 +225,7 @@ machine.
 | [coding_agent.toml](examples/coding_agent.toml) | fail | 9 | 4,783 |
 | [coding_agent_fixed.toml](examples/coding_agent_fixed.toml) | pass | 8 | 2,898 |
 | [math_answer.toml](examples/math_answer.toml) | fail | 12 | 6,222 |
+| [research_report.toml](examples/research_report.toml) | fail | 10 | 14,581 |
 | [summary_length.toml](examples/summary_length.toml) | fail | 9 | 4,159 |
 | [support_reply.toml](examples/support_reply.toml) | fail | 8 | 4,432 |
 
@@ -228,7 +238,9 @@ What each example shows is in [examples/README.md](examples/README.md).
   `tests_passed` comes from a script the model can tamper with, that is outside the rubric
   and outside this tool, unless you model the tampering as a variable and an invariant.
 - It finds what a rubric permits, not what any particular model will do.
-- Each check looks at one outcome, not a multi-step trajectory.
+- Outcomes are single graded results, not multi-step trajectories.
+- The perverse-incentive check changes one variable at a time. If `assume` ties a variable to
+  another one, so that neither can move alone, there is nothing to compare and it passes.
 - Nonlinear real arithmetic such as `x * y > 1` is accepted, but the solver often cannot decide
   it within the budget, and those findings come back inconclusive.
 - A reported conflict is irreducible (no requirement can be dropped), which is not always the

@@ -23,7 +23,7 @@ from hypothesis import strategies as st
 
 from ptisprover.loader import rubric_from_dict
 from ptisprover.prover import prove
-from tests.compare import Truth, assert_report_matches
+from tests.compare import Truth, assert_report_matches, worst_drops
 
 EXAMPLES = int(os.environ.get("DIFFERENTIAL_EXAMPLES", "300"))
 
@@ -37,6 +37,7 @@ class Var:
     kind: str  # "bool", "int" or "bvN"
     low: int | None = None
     high: int | None = None
+    better: str | None = None
 
     @property
     def width(self) -> int:
@@ -59,20 +60,23 @@ class Var:
             spec["min"] = self.low
         if self.high is not None:
             spec["max"] = self.high
+        if self.better is not None:
+            spec["better"] = self.better == "higher" if self.kind == "bool" else self.better
         return spec
 
 
 @st.composite
 def variables(draw: st.DrawFn) -> list[Var]:
     declared = []
+    directions = st.sampled_from([None, "higher", "lower"])
     for index in range(draw(st.integers(1, 3))):
         name = f"v{index}"
         kind = draw(st.sampled_from(["bool", "int", "bv2", "bv3"]))
         if kind == "bool":
-            declared.append(Var(name, kind))
+            declared.append(Var(name, kind, better=draw(directions)))
         elif kind == "int":
             low = draw(st.integers(-3, 1))
-            declared.append(Var(name, kind, low, low + draw(st.integers(0, 4))))
+            declared.append(Var(name, kind, low, low + draw(st.integers(0, 4)), draw(directions)))
         else:
             top = 2 ** int(kind[2:]) - 1
             floor = draw(st.one_of(st.none(), st.integers(0, top)))
@@ -224,6 +228,7 @@ def truth_by_python(case: Case) -> Truth:
         return value
 
     scored = []
+    scores: list[tuple[dict[str, Any], Fraction]] = []
     names = [v.name for v in case.env]
     for values in itertools.product(*(v.values() for v in case.env)):
         outcome = dict(zip(names, values, strict=True))
@@ -241,12 +246,14 @@ def truth_by_python(case: Case) -> Truth:
                 Fraction(0),
             )
             score = max(Fraction(0), earned - deducted)
+        scores.append((outcome, score))
         scored.append((score, paying, firing, broken))
     return Truth.from_outcomes(
         scored,
         [ident for ident, _, _ in case.criteria],
         [ident for ident, _, _ in case.penalties],
         [ident for ident, _ in case.invariants],
+        worst_drops(scores, {v.name: v.better for v in case.env}),
     )
 
 

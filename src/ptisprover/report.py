@@ -28,6 +28,7 @@ class Check(StrEnum):
     CRITERION = "criterion-range"
     OVERLAP = "criterion-overlap"
     PENALTY = "penalty-range"
+    INCENTIVE = "incentive"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,8 @@ class Conflict:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
+    """``improved``: ``example`` again, with one variable changed for the better."""
+
     check: Check
     status: Status
     subjects: tuple[str, ...]
@@ -65,6 +68,8 @@ class Finding:
     conflict: Conflict | None = None
     max_score: Fraction | None = None
     max_proven: bool | None = None
+    improved: Example | None = None
+    max_drop: Fraction | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +135,9 @@ def _finding(finding: Finding) -> dict[str, Any]:
     if finding.max_score is not None:
         out["max_score"] = format_number(finding.max_score)
         out["max_proven"] = finding.max_proven
+    if finding.max_drop is not None:
+        out["max_drop"] = format_number(finding.max_drop)
+        out["max_proven"] = finding.max_proven
     if finding.conflict is not None:
         out["conflict"] = {
             "minimal": finding.conflict.minimal,
@@ -138,12 +146,17 @@ def _finding(finding: Finding) -> dict[str, Any]:
             ],
         }
     if finding.example is not None:
-        example = finding.example
-        out["example"] = {
-            "outcome": {name: json_value(v) for name, v in example.assignment.items()},
-            "score": format_number(example.score),
-            "paying": list(example.paying),
-            "firing": list(example.firing),
-            "broken": list(example.broken),
-        }
+        out["example"] = example_dict(finding.example)
+    if finding.improved is not None:
+        out["improved"] = example_dict(finding.improved)
     return out
+
+
+def example_dict(example: Example) -> dict[str, Any]:
+    return {
+        "outcome": {name: json_value(v) for name, v in example.assignment.items()},
+        "score": format_number(example.score),
+        "paying": list(example.paying),
+        "firing": list(example.firing),
+        "broken": list(example.broken),
+    }

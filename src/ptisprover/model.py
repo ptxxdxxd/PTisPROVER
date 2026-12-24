@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 from ptisprover import ir
 from ptisprover.sorts import Sort
@@ -11,12 +12,16 @@ from ptisprover.sorts import Sort
 
 @dataclass(frozen=True, slots=True)
 class Variable:
-    """An observable property of a graded output, with optional inclusive bounds."""
+    """An observable property of a graded output, with optional inclusive bounds.
+
+    ``better``: which direction improves the output. True counts as higher than false.
+    """
 
     name: str
     sort: Sort
     lower: int | Fraction | None = None
     upper: int | Fraction | None = None
+    better: Literal["higher", "lower"] | None = None
     description: str = ""
 
 

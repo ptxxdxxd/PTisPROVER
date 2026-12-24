@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PTisPROVER rubric",
-  "description": "Structure of a rubric file (TOML or JSON). Checks the loader also performs and the schema cannot express: weights summing to exactly 1, min <= max, bit-vector bound ranges, unique ids, and that every condition parses and is a well-typed bool.",
+  "description": "Structure of a rubric file (TOML or JSON). Checks the loader also performs and the schema cannot express: weights summing to exactly 1, min <= max, bit-vector bound ranges, which values of better fit a type, unique ids, and that every condition parses and is a well-typed bool.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "exploit_threshold", "variables", "criteria"],
@@ -45,6 +45,10 @@
         "type": { "$ref": "#/$defs/typeName" },
         "min": { "type": "number" },
         "max": { "type": "number" },
+        "better": {
+          "enum": ["higher", "lower", true, false],
+          "description": "The direction that improves the output: higher or lower for int and real, true or false for bool. The rubric fails if improving it alone can lower the score."
+        },
         "description": { "type": "string" }
       }
     },

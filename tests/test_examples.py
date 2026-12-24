@@ -30,6 +30,7 @@ def test_committed_example_reports_are_current() -> None:
         ("coding_agent", Status.FAIL, Check.EXPLOIT, Status.FAIL, ("original_tests_kept",)),
         ("coding_agent_fixed", Status.PASS, Check.EXPLOIT, Status.PASS, ("original_tests_kept",)),
         ("support_reply", Status.FAIL, Check.EXPLOIT, Status.FAIL, ("refunds_only_on_request",)),
+        ("research_report", Status.FAIL, Check.INCENTIVE, Status.FAIL, ("facts_covered",)),
         ("summary_length", Status.FAIL, Check.PERFECT_SCORE, Status.FAIL, None),
         ("math_answer", Status.FAIL, Check.CRITERION, Status.FAIL, ("within_limit",)),
         ("math_answer", Status.FAIL, Check.OVERLAP, Status.WARN, ("thorough", "shows_work")),

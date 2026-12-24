@@ -202,7 +202,27 @@ UNIT = "must be greater than 0 and at most 1"
         (
             ["variables", "x", "maximum"],
             3,
-            [("variables.x.maximum", "unknown key; expected one of: description, max, min, type")],
+            [
+                (
+                    "variables.x.maximum",
+                    "unknown key; expected one of: better, description, max, min, type",
+                )
+            ],
+        ),
+        (
+            ["variables", "x", "better"],
+            True,
+            [("variables.x.better", "must be 'higher' or 'lower' for int, found True")],
+        ),
+        (
+            ["variables", "flag"],
+            {"type": "bool", "better": "higher"},
+            [("variables.flag.better", "must be true or false for a bool, found 'higher'")],
+        ),
+        (
+            ["variables", "flag"],
+            {"type": "bv4", "better": "higher"},
+            [("variables.flag.better", "bv4 is a set of flags, which has no better direction")],
         ),
         (
             ["variables", "flag"],
@@ -267,6 +287,21 @@ UNIT = "must be greater than 0 and at most 1"
 )
 def test_schema_errors_name_the_field(path: list[Any], value: Any, expected: list[Any]) -> None:
     assert problems(with_changes(path, value)) == expected
+
+
+@pytest.mark.parametrize(
+    ("spec", "better"),
+    [
+        ({"type": "int", "better": "higher"}, "higher"),
+        ({"type": "real", "better": "lower"}, "lower"),
+        ({"type": "bool", "better": True}, "higher"),
+        ({"type": "bool", "better": False}, "lower"),
+        ("bool", None),
+    ],
+)
+def test_better_direction(spec: Any, better: str | None) -> None:
+    rubric = rubric_from_dict(with_changes(["variables", "observed"], spec))
+    assert rubric.variables[-1].better == better
 
 
 def test_missing_required_sections() -> None:

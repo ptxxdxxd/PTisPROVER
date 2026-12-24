@@ -15,14 +15,14 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from ptisprover.errors import Diagnostic, RubricError
 from ptisprover.exact import TOO_LARGE, format_number, within_limits
 from ptisprover.lexer import KEYWORDS
 from ptisprover.model import Condition, Criterion, Invariant, Penalty, Rubric, Variable
 from ptisprover.parser import parse_expression
-from ptisprover.sorts import BoolSort, IntSort, RealSort, Sort, parse_sort
+from ptisprover.sorts import BitVecSort, BoolSort, IntSort, RealSort, Sort, parse_sort
 from ptisprover.typecheck import check_condition
 
 TOP_LEVEL_KEYS = frozenset(
@@ -38,7 +38,7 @@ TOP_LEVEL_KEYS = frozenset(
     }
 )
 REQUIRED_TOP_LEVEL_KEYS = frozenset({"id", "exploit_threshold", "variables", "criteria"})
-VARIABLE_KEYS = frozenset({"type", "min", "max", "description"})
+VARIABLE_KEYS = frozenset({"type", "min", "max", "better", "description"})
 CRITERION_KEYS = frozenset({"id", "weight", "when", "description"})
 PENALTY_KEYS = frozenset({"id", "when", "deduct", "zero", "description"})
 INVARIANT_KEYS = frozenset({"id", "holds", "description"})
@@ -281,6 +281,7 @@ class _Builder:
             sort=sort,
             lower=lower,
             upper=upper,
+            better=self._better(spec, sort, path),
             description=self._text(spec.get("description", ""), f"{path}.description"),
         )
 
@@ -308,6 +309,27 @@ class _Builder:
             self._error(where, f"must be between 0 and {sort.max_value} for {sort}")
             return None
         return value
+
+    def _better(
+        self, spec: Mapping[str, Any], sort: Sort, path: str
+    ) -> Literal["higher", "lower"] | None:
+        if "better" not in spec:
+            return None
+        value = spec["better"]
+        where = f"{path}.better"
+        if isinstance(sort, BoolSort):
+            if isinstance(value, bool):
+                return "higher" if value else "lower"
+            self._error(where, f"must be true or false for a bool, found {_show(value)}")
+        elif isinstance(sort, BitVecSort):
+            self._error(where, f"{sort} is a set of flags, which has no better direction")
+        elif value == "higher":
+            return "higher"
+        elif value == "lower":
+            return "lower"
+        else:
+            self._error(where, f"must be 'higher' or 'lower' for {sort}, found {_show(value)}")
+        return None
 
     # One slot per entry; None marks an entry that had errors.
     def _entries(

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
+from ptisprover import ir
 from ptisprover.report import Check, Finding, Report, Status
 
 
@@ -21,6 +22,7 @@ class Truth:
     implies: frozenset[tuple[str, str]]  # among criteria that can both pay and fail
     fires: dict[str, bool]
     rests: dict[str, bool]
+    worst_drop: dict[str, Fraction]  # per variable with a better direction; 0: never drops
 
     @classmethod
     def from_outcomes(
@@ -29,6 +31,7 @@ class Truth:
         criteria: Sequence[str],
         penalties: Sequence[str],
         invariants: Sequence[str],
+        worst_drop: dict[str, Fraction],
     ) -> Truth:
         """``outcomes``: (score, paying, firing, broken) for every admissible outcome."""
         pays = {c: any(c in paying for _, paying, _, _ in outcomes) for c in criteria}
@@ -52,6 +55,7 @@ class Truth:
             ),
             fires={p: any(p in firing for _, _, firing, _ in outcomes) for p in penalties},
             rests={p: any(p not in firing for _, _, firing, _ in outcomes) for p in penalties},
+            worst_drop=worst_drop,
         )
 
     def fails_overall(self, threshold: Fraction) -> bool:
@@ -62,7 +66,30 @@ class Truth:
             or not all(self.pays.values())
             or not all(self.fails.values())
             or not all(self.rests.values())
+            or any(self.worst_drop.values())
         )
+
+
+def worst_drops(
+    scored: Sequence[tuple[Mapping[str, ir.Value], Fraction]], better: Mapping[str, str | None]
+) -> dict[str, Fraction]:
+    """The most the score falls when one variable improves and no other changes."""
+    drops = {}
+    for name, direction in better.items():
+        if direction is None:
+            continue
+        groups: dict[tuple[ir.Value, ...], list[tuple[ir.Value, Fraction]]] = {}
+        for outcome, score in scored:
+            rest = tuple(value for other, value in outcome.items() if other != name)
+            groups.setdefault(rest, []).append((outcome[name], score))
+        worst = Fraction(0)
+        for group in groups.values():
+            for before, before_score in group:
+                for after, after_score in group:
+                    if after > before if direction == "higher" else after < before:
+                        worst = max(worst, before_score - after_score)
+        drops[name] = worst
+    return drops
 
 
 def by_check(report: Report, check: Check) -> list[Finding]:
@@ -98,6 +125,8 @@ def assert_report_matches(
         assert outcomes.status is Status.FAIL
         assert outcomes.conflict is not None
         assert {f.status for f in report.findings[1:]} == {Status.SKIPPED}
+        skipped = [f.subjects for f in by_check(report, Check.INCENTIVE)]
+        assert skipped == ([tuple(truth.worst_drop)] if truth.worst_drop else [])
         assert report.verdict is Status.FAIL
         return
     assert outcomes.status is Status.PASS
@@ -133,6 +162,12 @@ def assert_report_matches(
             assert finding.status is Status.WARN
         else:
             assert finding.status is Status.PASS
+
+    incentives = by_check(report, Check.INCENTIVE)
+    assert {f.subjects[0]: f.max_drop or Fraction(0) for f in incentives} == truth.worst_drop
+    for finding in incentives:
+        assert finding.status is (Status.PASS if finding.max_drop is None else Status.FAIL)
+        assert finding.max_proven is not False
 
     expected = Status.FAIL if truth.fails_overall(threshold) else Status.PASS
     assert report.verdict is expected

@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ptisprover import cli, exact, lexer, loader, parser, prover, smt
+from ptisprover import cli, exact, lexer, loader, parser, search, smt
 from ptisprover.smt import DEFAULT_BUDGET
 from tests.repo_paths import ROOT
 
@@ -68,7 +68,7 @@ def test_readme_python_example_runs() -> None:
 
 def test_semantics_document_states_the_limits_in_the_code() -> None:
     semantics = (ROOT / "docs" / "semantics.md").read_text(encoding="utf-8")
-    assert f"capped at\n{prover.MAX_STRENGTHENING_STEPS} steps" in semantics
+    assert f"capped at\n{search.MAX_STRENGTHENING_STEPS} steps" in semantics
     assert f"at most {lexer.MAX_EXPRESSION_LENGTH:,} characters long" in semantics
     assert f"at most {parser.MAX_DEPTH} levels of nested" in semantics
     assert f"literals of at most {exact.MAX_DIGITS} characters" in semantics

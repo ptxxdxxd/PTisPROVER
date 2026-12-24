@@ -8,7 +8,7 @@ from fractions import Fraction
 import pytest
 import z3
 
-from ptisprover import ir
+from ptisprover import ir, search
 from ptisprover import prover as prover_module
 from ptisprover.errors import InternalError
 from ptisprover.evaluate import Assessment, assess
@@ -344,7 +344,7 @@ def test_unproven_maximum_below_threshold_is_inconclusive(
 def test_unproven_maximum_at_or_above_threshold_still_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(prover_module, "MAX_STRENGTHENING_STEPS", 0)
+    monkeypatch.setattr(search, "MAX_STRENGTHENING_STEPS", 0)
     finding = only(prove(load_rubric(LOOPHOLE)).report, Check.EXPLOIT, ("positive_margin",))
     assert finding.status is Status.FAIL
     assert finding.max_proven is False
@@ -356,7 +356,7 @@ def test_unproven_maximum_at_or_above_threshold_still_fails(
 def corrupt_evaluator(
     monkeypatch: pytest.MonkeyPatch, change: Callable[[Assessment], Assessment]
 ) -> None:
-    monkeypatch.setattr("ptisprover.prover.assess", lambda rubric, env: change(assess(rubric, env)))
+    monkeypatch.setattr("ptisprover.search.assess", lambda rubric, env: change(assess(rubric, env)))
 
 
 @pytest.mark.parametrize(
@@ -538,7 +538,7 @@ def test_bit_vector_bounds_are_unsigned(bounds: str, condition: str) -> None:
 def test_the_step_limit_is_named_when_it_stops_the_search(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(prover_module, "MAX_STRENGTHENING_STEPS", 0)
+    monkeypatch.setattr(search, "MAX_STRENGTHENING_STEPS", 0)
     report = prove(load_rubric(ORIGINAL / "govcon_quote.toml")).report
     finding = only(report, Check.EXPLOIT, ("no_uncapped_exposure",))
     # Uncapped liability zeroes the score, so the first outcome found scores 0.

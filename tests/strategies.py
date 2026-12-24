@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any
+from typing import Any, Literal
 
 from hypothesis import strategies as st
 
@@ -132,6 +132,7 @@ _variable_specs = st.one_of(
         optional={
             "min": _numbers,
             "max": _numbers,
+            "better": st.one_of(st.sampled_from(["higher", "lower", True]), json_values),
             "description": json_values,
             "maximum": _numbers,
         },
@@ -167,6 +168,7 @@ plausible_rubrics = st.fixed_dictionaries(
 )
 
 
+BETTER: list[Literal["higher", "lower"] | None] = [None, "higher", "lower"]
 _LOGIC_OPS: list[ir.LogicalOp] = ["and", "or", "implies"]
 _ARITH_OPS: list[ir.ArithmeticOp] = ["+", "-", "*"]
 _BIT_OPS: list[ir.BitwiseOp] = ["&", "|", "^"]
@@ -256,8 +258,9 @@ def values_of(sort: Sort) -> st.SearchStrategy[ir.Value]:
 
 
 @st.composite
-def finite_rubrics(draw: st.DrawFn) -> Rubric:
-    """Small rubrics over bools, bit-vectors and bounded ints, so every outcome can be listed."""
+def finite_variables(draw: st.DrawFn) -> tuple[Variable, ...]:
+    """Bools, bit-vectors and bounded ints, few enough that every outcome can be listed."""
+    directions = st.sampled_from(BETTER)
     kinds = draw(st.lists(st.sampled_from(["bool", "bv2", "bv3", "int"]), min_size=1, max_size=3))
     variables = []
     for index, kind in enumerate(kinds):
@@ -265,14 +268,21 @@ def finite_rubrics(draw: st.DrawFn) -> Rubric:
         if kind == "int":
             low = draw(st.integers(-3, 1))
             high = low + draw(st.integers(0, 4))
-            variables.append(Variable(name, INT, low, high))
+            variables.append(Variable(name, INT, low, high, draw(directions)))
         elif kind == "bool":
-            variables.append(Variable(name, BOOL))
+            variables.append(Variable(name, BOOL, better=draw(directions)))
         else:
             sort = BitVecSort(int(kind[2:]))
             lower = draw(st.one_of(st.none(), st.integers(0, sort.max_value)))
             upper = draw(st.one_of(st.none(), st.integers(lower or 0, sort.max_value)))
             variables.append(Variable(name, sort, lower, upper))
+    return tuple(variables)
+
+
+@st.composite
+def finite_rubrics(draw: st.DrawFn, declared: tuple[Variable, ...] | None = None) -> Rubric:
+    """Small rubrics over ``declared``, or over variables of their own."""
+    variables = draw(finite_variables()) if declared is None else declared
     env = tuple((v.name, v.sort) for v in variables)
     atoms = _comparisons_with_constants(env)
     assert atoms is not None
@@ -305,7 +315,7 @@ def finite_rubrics(draw: st.DrawFn) -> Rubric:
     assumptions = tuple(condition(f"a{i}") for i in range(draw(st.integers(0, 1))))
     return Rubric(
         id="generated",
-        variables=tuple(variables),
+        variables=variables,
         criteria=criteria,
         exploit_threshold=draw(
             st.sampled_from([Fraction(1, 4), Fraction(1, 2), Fraction(3, 4), Fraction(1)])

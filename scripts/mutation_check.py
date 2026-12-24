@@ -34,7 +34,7 @@ MUTATIONS = [
     Mutation(
         "exploit search stops at the first counterexample",
         "prover.py",
-        "for _ in range(MAX_STRENGTHENING_STEPS):",
+        "for _ in range(search.MAX_STRENGTHENING_STEPS):",
         "for _ in range(0):",
     ),
     Mutation(
@@ -80,8 +80,26 @@ MUTATIONS = [
         'formula = symbol >= constant if key == "min" else z3.ULE(symbol, constant)',
     ),
     Mutation(
-        "replay stops checking the assumptions",
+        "incentive search stops at the first drop",
+        "search.py",
+        "for _ in range(MAX_STRENGTHENING_STEPS + 1):",
+        "for _ in range(1):",
+    ),
+    Mutation(
+        "incentive check reads 'better' backwards",
         "prover.py",
+        'step = after > before if variable.better == "higher" else after < before',
+        'step = after < before if variable.better == "higher" else after > before',
+    ),
+    Mutation(
+        "improved copy skips its own bounds and assumptions",
+        "search.py",
+        "admissible = [r.formula for r in [*low.domain, *high.domain]]",
+        "admissible = [r.formula for r in high.domain]",
+    ),
+    Mutation(
+        "replay stops checking the assumptions",
+        "search.py",
         "if not assessment.admissible:",
         "if not assessment.in_bounds:",
     ),

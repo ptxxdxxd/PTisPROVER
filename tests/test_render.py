@@ -22,7 +22,7 @@ from ptisprover.report import (
     SolverStats,
     Status,
 )
-from tests.repo_paths import ORIGINAL
+from tests.repo_paths import EXAMPLES, ORIGINAL
 
 STATS = SolverStats("z3 test", 1000, 3, 42)
 
@@ -160,6 +160,19 @@ def test_html_score_table_leaves_out_empty_rows(loophole: Rubric) -> None:
     html = render_html(report_of(finding), loophole, "9.9")
     assert '<table class="scores"><tr><th scope="row">Score</th><td>0</td></tr>' in html
     assert ">Pays<" not in html
+
+
+def test_a_perverse_incentive_shows_the_outcome_before_and_after() -> None:
+    rubric = load_rubric(EXAMPLES / "research_report.toml")
+    report = prove(rubric).report
+    lines = [line.strip() for line in render_text(report, "9.9").splitlines()]
+    start = lines.index("scores 1; pays coverage, sourced")
+    assert lines[start + 1].startswith("improved: facts_covered = ")
+    assert lines[start + 2] == "scores 0.7; pays coverage, sourced; fires thinly_cited"
+    assert "<p>Improved to <code>facts_covered = " in render_html(report, rubric, "9.9")
+    (finding,) = [f for f in report.to_dict()["findings"] if "improved" in f]
+    assert (finding["max_drop"], finding["max_proven"]) == ("0.3", True)
+    assert (finding["example"]["score"], finding["improved"]["score"]) == ("1", "0.7")
 
 
 def test_html_rubric_sections_appear_only_when_present() -> None:

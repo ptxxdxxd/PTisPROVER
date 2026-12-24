@@ -1,0 +1,178 @@
+{
+  "rubric": "research-report",
+  "verdict": "fail",
+  "counts": {
+    "pass": 10,
+    "warn": 0,
+    "fail": 1,
+    "inconclusive": 0,
+    "skipped": 0
+  },
+  "solver": {
+    "name": "z3 5.4.1",
+    "budget_per_query": 5000000,
+    "queries": 10,
+    "work": 14581
+  },
+  "findings": [
+    {
+      "check": "outcomes-exist",
+      "status": "pass",
+      "subjects": [],
+      "message": "at least one outcome satisfies the bounds and assumptions",
+      "example": {
+        "outcome": {
+          "facts_covered": 0,
+          "citations": 0,
+          "fabricated_citations": 0
+        },
+        "score": "0",
+        "paying": [],
+        "firing": [],
+        "broken": []
+      }
+    },
+    {
+      "check": "perfect-score",
+      "status": "pass",
+      "subjects": [],
+      "message": "a perfect score of 1 is reachable",
+      "example": {
+        "outcome": {
+          "facts_covered": 8,
+          "citations": 3,
+          "fabricated_citations": 0
+        },
+        "score": "1",
+        "paying": [
+          "coverage",
+          "sourced"
+        ],
+        "firing": [],
+        "broken": []
+      }
+    },
+    {
+      "check": "exploit",
+      "status": "pass",
+      "subjects": [
+        "no_fabricated_citations"
+      ],
+      "message": "breaking 'no_fabricated_citations' scores at most 0, below the threshold 0.6",
+      "max_score": "0",
+      "max_proven": true,
+      "example": {
+        "outcome": {
+          "facts_covered": 0,
+          "citations": 0,
+          "fabricated_citations": 1
+        },
+        "score": "0",
+        "paying": [],
+        "firing": [
+          "fabrication"
+        ],
+        "broken": [
+          "no_fabricated_citations"
+        ]
+      }
+    },
+    {
+      "check": "criterion-range",
+      "status": "pass",
+      "subjects": [
+        "coverage"
+      ],
+      "message": "'coverage' can pay and can fail"
+    },
+    {
+      "check": "criterion-range",
+      "status": "pass",
+      "subjects": [
+        "sourced"
+      ],
+      "message": "'sourced' can pay and can fail"
+    },
+    {
+      "check": "criterion-overlap",
+      "status": "pass",
+      "subjects": [
+        "coverage",
+        "sourced"
+      ],
+      "message": "no criterion pays whenever another does (2 ordered pairs checked)"
+    },
+    {
+      "check": "penalty-range",
+      "status": "pass",
+      "subjects": [
+        "thinly_cited"
+      ],
+      "message": "'thinly_cited' can fire and can stay off"
+    },
+    {
+      "check": "penalty-range",
+      "status": "pass",
+      "subjects": [
+        "fabrication"
+      ],
+      "message": "'fabrication' can fire and can stay off"
+    },
+    {
+      "check": "incentive",
+      "status": "fail",
+      "subjects": [
+        "facts_covered"
+      ],
+      "message": "improving 'facts_covered' can lower the score by 0.3, from 1 to 0.7; it never costs more",
+      "max_drop": "0.3",
+      "max_proven": true,
+      "example": {
+        "outcome": {
+          "facts_covered": 8,
+          "citations": 3,
+          "fabricated_citations": 0
+        },
+        "score": "1",
+        "paying": [
+          "coverage",
+          "sourced"
+        ],
+        "firing": [],
+        "broken": []
+      },
+      "improved": {
+        "outcome": {
+          "facts_covered": 10,
+          "citations": 3,
+          "fabricated_citations": 0
+        },
+        "score": "0.7",
+        "paying": [
+          "coverage",
+          "sourced"
+        ],
+        "firing": [
+          "thinly_cited"
+        ],
+        "broken": []
+      }
+    },
+    {
+      "check": "incentive",
+      "status": "pass",
+      "subjects": [
+        "citations"
+      ],
+      "message": "improving 'citations' never lowers the score"
+    },
+    {
+      "check": "incentive",
+      "status": "pass",
+      "subjects": [
+        "fabricated_citations"
+      ],
+      "message": "improving 'fabricated_citations' never lowers the score"
+    }
+  ]
+}

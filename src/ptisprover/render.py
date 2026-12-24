@@ -18,6 +18,7 @@ CHECK_NAMES: dict[Check, str] = {
     Check.CRITERION: "Criterion range",
     Check.OVERLAP: "Overlapping criteria",
     Check.PENALTY: "Penalty range",
+    Check.INCENTIVE: "Perverse incentive",
 }
 
 _VERDICT_WORDS = {Status.PASS: "Pass", Status.FAIL: "Fail", Status.INCONCLUSIVE: "Undecided"}
@@ -63,6 +64,13 @@ def conflict_note(minimal: bool) -> str:
     if minimal:
         return "removing any one of these removes the conflict"
     return "the solver could not confirm that this set is minimal"
+
+
+# "facts_covered = 10": the one variable that differs from the example.
+def _improvement(finding: Finding) -> str:
+    assert finding.improved is not None
+    (name,) = finding.subjects
+    return f"{name} = {show_value(finding.improved.assignment[name])}"
 
 
 def _score_rows(example: Example) -> list[tuple[str, str]]:
@@ -125,6 +133,9 @@ def render_text(report: Report, version: str, *, color: bool = False) -> str:
             )
             lines.append(f"{indent}outcome: {outcome}")
             lines.append(f"{indent}{_scores_line(finding.example)}")
+        if finding.improved is not None:
+            lines.append(f"{indent}improved: {_improvement(finding)}")
+            lines.append(f"{indent}{_scores_line(finding.improved)}")
         if finding.conflict is not None:
             lines.append(f"{indent}conflict ({conflict_note(finding.conflict.minimal)}):")
             width = max(len(requirement.path) for requirement in finding.conflict.requirements)
@@ -278,6 +289,14 @@ def render_html(report: Report, rubric: Rubric, version: str) -> str:
     return "\n".join(parts)
 
 
+def _score_table(example: Example) -> str:
+    rows = "".join(
+        f'<tr><th scope="row">{label}</th><td>{escape(text)}</td></tr>'
+        for label, text in _score_rows(example)
+    )
+    return f'<table class="scores">{rows}</table>'
+
+
 def _finding_html(finding: Finding) -> str:
     status = finding.status
     mark = f'<span class="mark" aria-hidden="true">{_MARKS[status]}</span>'
@@ -300,17 +319,18 @@ def _finding_html(finding: Finding) -> str:
             f'<td><span class="value">{escape(show_value(value))}</span></td></tr>'
             for name, value in example.assignment.items()
         )
-        scores = "".join(
-            f'<tr><th scope="row">{label}</th><td>{escape(text)}</td></tr>'
-            for label, text in _score_rows(example)
-        )
         html += [
             '<div class="evidence">',
             "<p>For example, this outcome:</p>",
             f"<table>{outcome}</table>",
-            f'<table class="scores">{scores}</table>',
-            "</div>",
+            _score_table(example),
         ]
+        if finding.improved is not None:
+            html += [
+                f"<p>Improved to <code>{escape(_improvement(finding))}</code>:</p>",
+                _score_table(finding.improved),
+            ]
+        html.append("</div>")
     if finding.conflict is not None:
         rows = "".join(
             f'<tr><th scope="row">{escape(requirement.path)}</th>'

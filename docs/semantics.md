@@ -128,6 +128,27 @@ For each penalty *p*, two queries: *D* and *p* fires; *D* and *p* does not fire.
 - The second is unsat: fail, *p* fires for every admissible outcome.
 - The first is unsat: warning, *p* never fires.
 
+### Perverse incentive
+
+For each variable *v* declared with a `better` direction, take two outcomes that agree on every
+variable except *v*, which has the better value in the second. For numbers, better is strictly
+greater (`"higher"`) or strictly less (`"lower"`); for bools it is the declared value. Both
+outcomes must be admissible.
+
+1. Let *g* = 0. Query: is there such a pair where the first scores more than *g* above the second?
+2. While this is sat, replace *g* with the drop found and ask again, up to the same step cap as
+   the reward-hacking search.
+
+- The first query is unsat: pass, improving *v* alone never lowers the score.
+- A drop was found: fail. When the last query is unsat, the drop shown is the largest possible.
+- Undecided before any drop was found: inconclusive.
+
+Both outcomes are re-scored by the reference evaluator. A variable without `better` is not
+checked, and bit-vectors cannot have one.
+
+If the assumptions stop *v* from changing while everything else stays put, no pair exists and the
+check passes. It says nothing about improvements that move several variables at once.
+
 ## Conflicts
 
 When a query is unsat, the solver names a subset of the requirements that already conflict.
@@ -145,7 +166,7 @@ A question that comes back unknown is never counted as passed. Its status follow
 it could be hiding:
 
 - If the hidden problem would be a failure (a dead or free criterion, an unreachable perfect
-  score, an exploit, a penalty that always fires), the finding is **inconclusive**, and so is
+  score, an exploit, a penalty that always fires, a perverse incentive), the finding is **inconclusive**, and so is
   the verdict unless something else failed.
 - If it would only be a warning (an overlap, a penalty that never fires), the finding is a
   warning that says the question was not decided.

@@ -14,12 +14,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum
 
 import z3
 
+from ptisprover import search
 from ptisprover.errors import InternalError
-from ptisprover.evaluate import assess
 from ptisprover.exact import format_number
 from ptisprover.model import Invariant, Rubric
 from ptisprover.report import (
@@ -33,6 +32,7 @@ from ptisprover.report import (
     Status,
     verdict_of,
 )
+from ptisprover.search import IRRATIONAL, ScoreGap, Why, replay, undecided, widest_gap
 from ptisprover.smt import (
     DEFAULT_BUDGET,
     Encoding,
@@ -44,28 +44,7 @@ from ptisprover.smt import (
     Unsat,
     solver_name,
 )
-
-MAX_STRENGTHENING_STEPS = 64
-
-_IRRATIONAL = "the solver's outcome uses an irrational value, which cannot be replayed exactly"
-
-
-# Only BUDGET can be cured by a larger budget.
-class _Why(Enum):
-    BUDGET = "budget"
-    IRRATIONAL = "irrational"
-    STEP_LIMIT = "step limit"
-
-
-def _undecided(why: _Why, what: str) -> str:
-    if why is _Why.BUDGET:
-        return f"could not decide within the budget whether {what}"
-    if why is _Why.IRRATIONAL:
-        return f"could not decide whether {what}: {_IRRATIONAL}"
-    return (
-        f"could not decide whether {what}: the search stopped after "
-        f"{MAX_STRENGTHENING_STEPS} improvements"
-    )
+from ptisprover.sorts import BOOL
 
 
 def _pays(criterion: str, *, expected: bool = True) -> Callable[[Example], bool]:
@@ -127,6 +106,7 @@ class _Prover:
             self._exploits()
             self._criteria()
             self._penalties()
+            self._incentives()
         findings = tuple(self.findings)
         return Report(
             rubric_id=self.rubric.id,
@@ -147,47 +127,27 @@ class _Prover:
     def _domain(self) -> list[z3.BoolRef]:
         return [r.formula for r in self.encoding.domain]
 
-    # None when the outcome has an irrational value, which the evaluator cannot score exactly.
     def _replay(self, reply: Sat, question: str) -> Example | None:
-        if reply.irrational:
-            return None
-        assessment = assess(self.rubric, reply.model)
-        if not assessment.admissible:
-            raise InternalError(
-                f"{question}: the solver returned {reply.model}, which the reference "
-                "evaluator says is outside the bounds or assumptions"
-            )
-        if assessment.score != reply.score:
-            raise InternalError(
-                f"{question}: the solver scores {reply.model} as "
-                f"{format_number(reply.score)}, the reference evaluator as "
-                f"{format_number(assessment.score)}"
-            )
-        example = Example(
-            assignment=dict(reply.model),
-            score=assessment.score,
-            paying=assessment.paying,
-            firing=assessment.firing,
-            broken=assessment.broken,
-        )
-        self.pool.append(example)
+        example = replay(self.rubric, reply, question)
+        if example is not None:
+            self.pool.append(example)
         return example
 
     # Outcomes found by earlier queries are checked first; the solver is asked only if none
     # of them answers the question.
     def _exists(
         self, question: str, constraints: Sequence[z3.BoolRef], holds: Callable[[Example], bool]
-    ) -> bool | _Why:
+    ) -> bool | Why:
         if any(holds(example) for example in self.pool):
             return True
         reply = self.session.ask(question, [*self._domain(), *constraints])
         if isinstance(reply, Unsat):
             return False
         if isinstance(reply, Unknown):
-            return _Why.BUDGET
+            return Why.BUDGET
         example = self._replay(reply, question)
         if example is None:
-            return _Why.IRRATIONAL
+            return Why.IRRATIONAL
         if not holds(example):
             raise InternalError(
                 f"{question}: the solver's outcome {example.assignment} "
@@ -246,7 +206,7 @@ class _Prover:
             )
         example = self._replay(reply, question)
         if example is None:
-            return self._record(Finding(Check.OUTCOMES, Status.INCONCLUSIVE, (), _IRRATIONAL))
+            return self._record(Finding(Check.OUTCOMES, Status.INCONCLUSIVE, (), IRRATIONAL))
         return self._record(
             Finding(
                 Check.OUTCOMES,
@@ -276,6 +236,9 @@ class _Prover:
                     Check.PENALTY, Status.SKIPPED, tuple([p.id for p in rubric.penalties]), reason
                 )
             )
+        directed = tuple([v.name for v in rubric.variables if v.better is not None])
+        if directed:
+            self._record(Finding(Check.INCENTIVE, Status.SKIPPED, directed, reason))
 
     def _perfect_score(self) -> None:
         question = "can an outcome score 1"
@@ -310,7 +273,7 @@ class _Prover:
             return
         example = self._replay(reply, question)
         if example is None:
-            self._record(Finding(Check.PERFECT_SCORE, Status.INCONCLUSIVE, (), _IRRATIONAL))
+            self._record(Finding(Check.PERFECT_SCORE, Status.INCONCLUSIVE, (), IRRATIONAL))
             return
         if example.score != 1:
             raise InternalError(f"{question}: the solver's outcome scores {example.score}")
@@ -363,25 +326,25 @@ class _Prover:
                     Check.EXPLOIT,
                     Status.INCONCLUSIVE,
                     (ident,),
-                    _undecided(_Why.BUDGET, f"'{ident}' can be broken"),
+                    undecided(Why.BUDGET, f"'{ident}' can be broken"),
                 )
             )
             return
         best = self._exploit_example(reply, question, ident)
         if best is None:
-            self._record(Finding(Check.EXPLOIT, Status.INCONCLUSIVE, (ident,), _IRRATIONAL))
+            self._record(Finding(Check.EXPLOIT, Status.INCONCLUSIVE, (ident,), IRRATIONAL))
             return
-        stopped: _Why | None = _Why.STEP_LIMIT  # None once the maximum is proven
-        for _ in range(MAX_STRENGTHENING_STEPS):
+        stopped: Why | None = Why.STEP_LIMIT  # None once the maximum is proven
+        for _ in range(search.MAX_STRENGTHENING_STEPS):
             question = f"can breaking '{ident}' score above {format_number(best.score)}"
             above = self.encoding.score > self.encoding.rational(best.score)
             reply = self.session.ask(question, [*base, above])
             if not isinstance(reply, Sat):
-                stopped = None if isinstance(reply, Unsat) else _Why.BUDGET
+                stopped = None if isinstance(reply, Unsat) else Why.BUDGET
                 break
             better = self._exploit_example(reply, question, ident)
             if better is None:
-                stopped = _Why.IRRATIONAL
+                stopped = Why.IRRATIONAL
                 break
             if better.score <= best.score:
                 raise InternalError(f"{question}: the solver's outcome scores {better.score}")
@@ -399,7 +362,7 @@ class _Prover:
             message = f"breaking '{ident}' scores at most {score}, below the threshold {limit}"
         else:
             status = Status.INCONCLUSIVE
-            message = f"breaking '{ident}' scores at least {score}; " + _undecided(
+            message = f"breaking '{ident}' scores at least {score}; " + undecided(
                 stopped, f"it can reach the threshold {limit}"
             )
         self._record(
@@ -444,11 +407,11 @@ class _Prover:
                         f"'{ident}' pays for every admissible outcome: free reward",
                     )
                 )
-            elif isinstance(pays, _Why):
-                message = _undecided(pays, f"'{ident}' can pay")
+            elif isinstance(pays, Why):
+                message = undecided(pays, f"'{ident}' can pay")
                 self._record(Finding(Check.CRITERION, Status.INCONCLUSIVE, (ident,), message))
-            elif isinstance(fails, _Why):
-                message = _undecided(fails, f"'{ident}' can fail")
+            elif isinstance(fails, Why):
+                message = undecided(fails, f"'{ident}' can fail")
                 self._record(Finding(Check.CRITERION, Status.INCONCLUSIVE, (ident,), message))
             else:
                 self._record(
@@ -462,7 +425,7 @@ class _Prover:
     def _overlaps(self, idents: list[str]) -> None:
         encoding, ctx = self.encoding, self.encoding.ctx
         weights = {c.id: c.weight for c in self.rubric.criteria}
-        implies: dict[tuple[str, str], bool | _Why] = {}
+        implies: dict[tuple[str, str], bool | Why] = {}
         for a in idents:
             for b in idents:
                 if a == b:
@@ -473,7 +436,7 @@ class _Prover:
                     _pays_without(a, b),
                 )
                 implies[a, b] = (
-                    counterexample if isinstance(counterexample, _Why) else not counterexample
+                    counterexample if isinstance(counterexample, Why) else not counterexample
                 )
         reported = False
         for i, a in enumerate(idents):
@@ -504,9 +467,9 @@ class _Prover:
                                 "intentional tiers, otherwise it double counts",
                             )
                         )
-                    elif isinstance(holds, _Why):
+                    elif isinstance(holds, Why):
                         reported = True
-                        message = _undecided(holds, f"'{y}' pays whenever '{x}' does")
+                        message = undecided(holds, f"'{y}' pays whenever '{x}' does")
                         self._record(Finding(Check.OVERLAP, Status.WARN, (x, y), message))
         if not reported:
             pairs = len(implies)
@@ -538,8 +501,8 @@ class _Prover:
                         f"'{ident}' fires for every admissible outcome",
                     )
                 )
-            elif isinstance(rests, _Why):
-                message = _undecided(rests, f"'{ident}' can stay off")
+            elif isinstance(rests, Why):
+                message = undecided(rests, f"'{ident}' can stay off")
                 self._record(Finding(Check.PENALTY, Status.INCONCLUSIVE, (ident,), message))
             elif fires is False:
                 self._record(
@@ -550,8 +513,8 @@ class _Prover:
                         f"'{ident}' never fires for any admissible outcome",
                     )
                 )
-            elif isinstance(fires, _Why):
-                message = _undecided(fires, f"'{ident}' can fire")
+            elif isinstance(fires, Why):
+                message = undecided(fires, f"'{ident}' can fire")
                 self._record(Finding(Check.PENALTY, Status.WARN, (ident,), message))
             else:
                 self._record(
@@ -559,3 +522,50 @@ class _Prover:
                         Check.PENALTY, Status.PASS, (ident,), f"'{ident}' can fire and can stay off"
                     )
                 )
+
+    # A second encoding of the same rubric in which one variable is free to take a better
+    # value. Everything else is shared, so a gap between the scores is that variable's doing.
+    def _incentives(self) -> None:
+        for variable in self.rubric.variables:
+            if variable.better is None:
+                continue
+            name = variable.name
+            improved = Encoding(self.rubric, ctx=self.encoding.ctx, improved=name)
+            before, after = self.encoding.variables[name], improved.variables[name]
+            if variable.sort == BOOL:
+                before, after = z3.If(before, 1, 0), z3.If(after, 1, 0)
+            step = after > before if variable.better == "higher" else after < before
+            gap = widest_gap(
+                self.session,
+                low=improved,
+                high=self.encoding,
+                constraints=[step],
+                question=f"can improving '{name}' lower the score",
+            )
+            self._record(_incentive_finding(name, gap))
+
+
+def _incentive_finding(name: str, gap: ScoreGap | Why | None) -> Finding:
+    if gap is None:
+        return Finding(
+            Check.INCENTIVE, Status.PASS, (name,), f"improving '{name}' never lowers the score"
+        )
+    if isinstance(gap, Why):
+        message = undecided(gap, f"improving '{name}' can lower the score")
+        return Finding(Check.INCENTIVE, Status.INCONCLUSIVE, (name,), message)
+    message = (
+        f"improving '{name}' can lower the score by {format_number(gap.width)}, "
+        f"from {format_number(gap.high.score)} to {format_number(gap.low.score)}"
+    )
+    if gap.stopped is None:
+        message += "; it never costs more"
+    return Finding(
+        Check.INCENTIVE,
+        Status.FAIL,
+        (name,),
+        message,
+        example=gap.high,
+        improved=gap.low,
+        max_drop=gap.width,
+        max_proven=gap.stopped is None,
+    )

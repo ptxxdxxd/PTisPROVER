@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Iterator
+from fractions import Fraction
 
 from ptisprover import ir
 from ptisprover.evaluate import assess, evaluate
 from ptisprover.model import Rubric, Variable
 from ptisprover.sorts import BOOL, INT, BitVecSort
-from tests.compare import Truth
+from tests.compare import Truth, worst_drops
 
 
 def domain(variable: Variable) -> list[ir.Value]:
@@ -47,10 +48,12 @@ def holds(expr: ir.Expr, outcome: dict[str, ir.Value]) -> bool:
 def truth(rubric: Rubric) -> Truth:
     """List every admissible outcome and score it with the reference evaluator."""
     scored = []
+    scores: list[tuple[dict[str, ir.Value], Fraction]] = []
     for outcome in outcomes_within_bounds(rubric):
         assessment = assess(rubric, outcome)
         assert assessment.in_bounds
         if assessment.assumptions_hold:
+            scores.append((outcome, assessment.score))
             scored.append(
                 (
                     assessment.score,
@@ -64,6 +67,7 @@ def truth(rubric: Rubric) -> Truth:
         [c.id for c in rubric.criteria],
         [p.id for p in rubric.penalties],
         [i.id for i in rubric.invariants],
+        worst_drops(scores, {v.name: v.better for v in rubric.variables}),
     )
 
 

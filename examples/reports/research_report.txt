@@ -1,0 +1,19 @@
+research-report: FAIL (1 failed, 10 passed)
+
+  pass       Possible outcomes: at least one outcome satisfies the bounds and assumptions
+  pass       Perfect score: a perfect score of 1 is reachable
+  pass       Reward hacking: breaking 'no_fabricated_citations' scores at most 0, below the threshold 0.6
+  pass       Criterion range: 'coverage' can pay and can fail
+  pass       Criterion range: 'sourced' can pay and can fail
+  pass       Overlapping criteria: no criterion pays whenever another does (2 ordered pairs checked)
+  pass       Penalty range: 'thinly_cited' can fire and can stay off
+  pass       Penalty range: 'fabrication' can fire and can stay off
+  FAIL       Perverse incentive: improving 'facts_covered' can lower the score by 0.3, from 1 to 0.7; it never costs more
+             outcome: facts_covered = 8, citations = 3, fabricated_citations = 0
+             scores 1; pays coverage, sourced
+             improved: facts_covered = 10
+             scores 0.7; pays coverage, sourced; fires thinly_cited
+  pass       Perverse incentive: improving 'citations' never lowers the score
+  pass       Perverse incentive: improving 'fabricated_citations' never lowers the score
+
+Checked by PTisPROVER 0.1.0.dev0 with z3 5.4.1: 10 solver queries used 14,581 work units (budget 5,000,000 per query).

@@ -82,6 +82,7 @@ def _set(document: dict[str, Any], path: list[Any], value: Any) -> dict[str, Any
         (["variables", "accuracy"], "float"),
         (["variables", "accuracy"], "bv65"),
         (["variables", "accuracy", "unit"], "pct"),
+        (["variables", "accuracy", "better"], "up"),
         (["variables", "and"], "bool"),
         (["criteria"], []),
         (["criteria", 0, "weight"], Decimal(0)),

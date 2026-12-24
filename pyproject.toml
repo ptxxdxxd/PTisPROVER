@@ -96,8 +96,8 @@ files = ["src", "tests", "scripts"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-# z3-solver ships no type information. All Z3 calls live in ptisprover.smt,
-# which converts to and from typed values at its boundary.
+# z3-solver ships no type information. ptisprover.smt runs every query and turns Z3's
+# answers into typed values; the other modules only combine its formulas.
 module = ["z3", "z3.*"]
 ignore_missing_imports = true
 

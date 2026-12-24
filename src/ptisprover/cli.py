@@ -1,7 +1,8 @@
 """Command-line interface.
 
 Exit codes: 0 pass, 1 fail, 2 inconclusive, 3 invalid input or usage,
-4 internal error (the solver and the reference evaluator disagreed).
+4 internal error (the solver and the reference evaluator disagreed),
+130 interrupted.
 """
 
 from __future__ import annotations
@@ -15,8 +16,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
-import z3
-
 from ptisprover import __version__
 from ptisprover.errors import InternalError, RubricError
 from ptisprover.loader import load_rubric
@@ -25,13 +24,14 @@ from ptisprover.render import render_html, render_text
 from ptisprover.report import Status
 from ptisprover.schema import rubric_schema_text
 from ptisprover.signature import TAG
-from ptisprover.smt import DEFAULT_BUDGET, MAX_BUDGET
+from ptisprover.smt import DEFAULT_BUDGET, MAX_BUDGET, solver_name
 
 EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_INCONCLUSIVE = 2
 EXIT_INPUT = 3
 EXIT_INTERNAL = 4
+EXIT_INTERRUPTED = 130  # 128 + SIGINT, what shells report for a program stopped by Ctrl-C
 
 
 # argparse exits with 2 on bad usage, but 2 means inconclusive here. Usage errors exit 3.
@@ -63,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"ptisprover {__version__} (z3 {z3.get_version_string()})",
+        version=f"ptisprover {__version__} ({solver_name()})",
     )
     commands = parser.add_subparsers(dest="command", required=True, parser_class=_Parser)
 
@@ -102,10 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "schema":
-        sys.stdout.write(rubric_schema_text())
-        return EXIT_PASS
+        return _print(rubric_schema_text()) or EXIT_PASS
     try:
         return _check(args)
+    except KeyboardInterrupt:
+        sys.stderr.write("ptisprover: interrupted\n")
+        return EXIT_INTERRUPTED
     except Exception:
         # Anything unexpected is a bug in this tool. It must not exit 1, which means
         # "the rubric fails".
@@ -161,7 +163,8 @@ def _check(args: argparse.Namespace) -> int:
         if args.format != "text" and isinstance(sys.stdout, io.TextIOWrapper):
             # JSON and HTML reports are UTF-8 whatever the console's own encoding is.
             sys.stdout.reconfigure(encoding="utf-8")
-        sys.stdout.write(text)
+        if (failed := _print(text)) is not None:
+            return failed
 
     if report.verdict is Status.FAIL:
         return EXIT_FAIL
@@ -179,6 +182,18 @@ def _check(args: argparse.Namespace) -> int:
 # UTF-8 with \n line endings on every platform, so reports are byte-identical.
 def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
+
+
+# None once the text is written. A full disk or a closed pipe is not a bug in this tool.
+def _print(text: str) -> int | None:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except OSError as exc:
+        # Python flushes stdout again at exit and would fail a second time.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return _input_error(f"cannot write to standard output: {exc.strerror or exc}")
+    return None
 
 
 def _input_error(message: str) -> int:

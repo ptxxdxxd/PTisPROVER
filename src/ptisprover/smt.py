@@ -1,4 +1,4 @@
-"""Z3 encoding of a rubric. The only module that imports z3.
+"""Z3 encoding of a rubric, and every call to the solver.
 
 Each question is its own query, in its own Z3 Context, budgeted in Z3 resource
 units (``rlimit``) rather than seconds, so the same input gets the same answer
@@ -24,6 +24,7 @@ DEFAULT_BUDGET = 5_000_000
 # Z3 reads rlimit as an unsigned 32-bit number: 2**32 would mean "no limit" and 2**32 + 1
 # would mean 1.
 MAX_BUDGET = 2**32 - 1
+_CANCELED_REASONS = ("canceled", "interrupted from keyboard")
 
 
 class Answer(Enum):
@@ -292,6 +293,14 @@ class Session:
             formulas.append(formula)
         verdict = solver.check()
         work = int(solver.statistics().get_key_value("rlimit count"))
+        # Z3 catches Ctrl-C itself and answers unknown, often with the same reason it gives for
+        # a spent budget. A spent budget always counts past the limit; an interrupt does not.
+        if (
+            verdict == z3.unknown
+            and work <= self.budget
+            and solver.reason_unknown() in _CANCELED_REASONS
+        ):
+            raise KeyboardInterrupt
         if verdict == z3.sat:
             answer = Answer.SAT
         elif verdict == z3.unsat:

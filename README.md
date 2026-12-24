@@ -107,6 +107,7 @@ The exit code makes it usable as a CI gate:
 | 2 | inconclusive |
 | 3 | the rubric file or the command line is invalid |
 | 4 | internal error: a bug in this tool, such as the solver and the reference evaluator disagreeing |
+| 130 | interrupted with Ctrl-C |
 
 From Python:
 

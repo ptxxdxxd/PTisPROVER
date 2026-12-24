@@ -34,6 +34,7 @@ def test_readme_exit_code_table_matches_the_cli() -> None:
         (cli.EXIT_INCONCLUSIVE, "inconclusive"),
         (cli.EXIT_INPUT, "the rubric file or the command line is invalid"),
         (cli.EXIT_INTERNAL, "internal error: a bug in this tool"),
+        (cli.EXIT_INTERRUPTED, "interrupted with Ctrl-C"),
     ]:
         assert f"| {code} | {meaning}" in README
 

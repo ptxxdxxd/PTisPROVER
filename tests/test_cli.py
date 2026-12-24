@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -283,6 +285,39 @@ def test_fail_on_warning_says_why_it_exits_1(capsys: pytest.CaptureFixture[str])
     assert code == 1
     assert out.startswith("redundant-latency: PASS")
     assert err == "ptisprover: exit 1: --fail-on-warning is set and there are 1 warning(s)\n"
+
+
+def test_ctrl_c_stops_the_run_instead_of_reading_as_a_spent_budget(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Z3 turned Ctrl-C into 'unknown', and the run went on to the next query."""
+    rubric = tmp_path / "fermat.toml"
+    bounds = '{ type = "int", min = 1, max = 10000000 }'
+    rubric.write_text(
+        f'id = "f"\nexploit_threshold = 1\n[variables]\nx = {bounds}\ny = {bounds}\nz = {bounds}\n'
+        '[[criteria]]\nid = "c"\nweight = 1\nwhen = "x * x * x + y * y * y == z * z * z"\n',
+        encoding="utf-8",
+    )
+    ctrl_c = threading.Timer(1, os.kill, (os.getpid(), signal.SIGINT))
+    ctrl_c.start()
+    code, out, err = run(capsys, "check", str(rubric), "--budget", "400_000_000")
+    ctrl_c.join()
+    assert (code, out, err) == (130, "", "ptisprover: interrupted\n")
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs /dev/full")
+@pytest.mark.parametrize("argv", [["check", GOVCON], ["schema"]], ids=["check", "schema"])
+def test_a_full_disk_behind_stdout_is_not_an_internal_error(argv: list[str]) -> None:
+    with open("/dev/full", "w", encoding="utf-8") as full:
+        completed = subprocess.run(
+            [sys.executable, "-m", "ptisprover", *argv],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    assert completed.returncode == 3
+    assert completed.stderr == "cannot write to standard output: No space left on device\n"
 
 
 def test_html_to_a_console_that_is_not_utf8() -> None:

@@ -97,7 +97,7 @@ invariants scores differently.
 Python 3.11 or newer. The package is not on PyPI; install the release from GitHub:
 
 ```bash
-python -m pip install git+https://github.com/ptxxdxxd/PTisPROVER.git@v0.1.0
+python -m pip install git+https://github.com/ptxxdxxd/PTisPROVER.git
 ```
 
 The commands below use the rubrics in `examples/`, so run them from a checkout.

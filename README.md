@@ -94,7 +94,7 @@ invariants scores differently.
 
 ## Install
 
-Python 3.11 or newer. The package is not on PyPI; install the release from GitHub:
+Python 3.11 or newer. The package is not on PyPI; install it from GitHub:
 
 ```bash
 python -m pip install git+https://github.com/ptxxdxxd/PTisPROVER.git

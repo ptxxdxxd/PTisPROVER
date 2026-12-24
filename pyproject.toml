@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ptisprover"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Find reward hacks, dead criteria and contradictions in grading rubrics before you train on them."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ dependencies = ["z3-solver==5.4.1.0"]
 
 [project.urls]
 Repository = "https://github.com/ptxxdxxd/PTisPROVER"
+Changelog = "https://github.com/ptxxdxxd/PTisPROVER/blob/main/CHANGELOG.md"
 
 [project.scripts]
 ptisprover = "ptisprover.cli:main"
@@ -55,7 +56,7 @@ required-version = "==0.13.8"
 packages = ["src/ptisprover"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "examples", "scripts", "docs", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "examples", "scripts", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.ruff]
 line-length = 100

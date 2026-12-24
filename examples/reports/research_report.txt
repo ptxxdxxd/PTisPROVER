@@ -16,4 +16,4 @@ research-report: FAIL (1 failed, 10 passed)
   pass       Perverse incentive: improving 'citations' never lowers the score
   pass       Perverse incentive: improving 'fabricated_citations' never lowers the score
 
-Checked by PTisPROVER 0.1.0.dev0 with z3 5.4.1: 10 solver queries used 14,581 work units (budget 5,000,000 per query).
+Checked by PTisPROVER 0.1.0 with z3 5.4.1: 10 solver queries used 14,581 work units (budget 5,000,000 per query).

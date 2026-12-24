@@ -3,8 +3,8 @@
 [![CI](https://github.com/ptxxdxxd/PTisPROVER/actions/workflows/ci.yml/badge.svg)](https://github.com/ptxxdxxd/PTisPROVER/actions/workflows/ci.yml)
 
 PTisPROVER reads a rubric used to grade model outputs and asks the Z3 SMT solver whether it
-can be gamed, whether each criterion can actually pay and fail, and whether a perfect score is
-reachable at all.
+can be gamed, whether a better output can score worse, and whether a perfect score is reachable
+at all. It also proves what an edit to a rubric does to every score.
 
 ![HTML report for the coding-agent example](docs/images/report-coding-agent.png)
 
@@ -63,7 +63,7 @@ coding-agent: FAIL (1 failed, 6 passed)
   pass       Criterion range: 'focused_diff' can pay and can fail
   pass       Overlapping criteria: no criterion pays whenever another does (6 ordered pairs checked)
 
-Checked by PTisPROVER 0.1.0.dev0 with z3 5.4.1: 9 solver queries used 4,783 work units (budget 5,000,000 per query).
+Checked by PTisPROVER 0.1.0 with z3 5.4.1: 9 solver queries used 4,783 work units (budget 5,000,000 per query).
 $ echo $?
 1
 ```
@@ -85,7 +85,7 @@ coding-agent -> coding-agent-fixed: DIFFERENT
          new: scores 0; pays tests_pass, lint_clean, focused_diff; fires edited_tests; breaks original_tests_kept
   kept   every outcome that keeps the new invariants scores the same as before
 
-Checked by PTisPROVER 0.1.0.dev0 with z3 5.4.1: 5 solver queries used 4,875 work units (budget 5,000,000 per query).
+Checked by PTisPROVER 0.1.0 with z3 5.4.1: 5 solver queries used 4,875 work units (budget 5,000,000 per query).
 ```
 <!-- END GENERATED: diff-run -->
 
@@ -94,13 +94,13 @@ invariants scores differently.
 
 ## Install
 
-Python 3.11 or newer. The package is not on PyPI; install it from a checkout:
+Python 3.11 or newer. The package is not on PyPI; install the release from GitHub:
 
 ```bash
-git clone https://github.com/ptxxdxxd/PTisPROVER.git
-cd PTisPROVER
-python -m pip install .
+python -m pip install git+https://github.com/ptxxdxxd/PTisPROVER.git@v0.1.0
 ```
+
+The commands below use the rubrics in `examples/`, so run them from a checkout.
 
 The only runtime dependency is `z3-solver`, pinned to one release (see Limitations).
 

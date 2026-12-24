@@ -11,7 +11,7 @@ import pytest
 from ptisprover.loader import load_rubric
 from ptisprover.model import Rubric
 from ptisprover.prover import prove
-from ptisprover.render import render_html, render_text, show_value, style_hash, summary
+from ptisprover.render import render_html, render_text, show_value, solver_line, style_hash, summary
 from ptisprover.report import (
     Check,
     Conflict,
@@ -78,6 +78,11 @@ def test_text_report_shows_conflicts_and_their_minimality() -> None:
         "Checked by PTisPROVER 9.9 with z3 test: 3 solver queries used 42 work units "
         "(budget 1,000 per query)."
     )
+
+
+def test_a_single_query_is_not_plural() -> None:
+    line = solver_line(SolverStats("z3 test", 1000, 1, 42), "9.9")
+    assert ": 1 solver query used 42 work units" in line
 
 
 def test_html_escapes_free_text(loophole: Rubric) -> None:

@@ -50,9 +50,10 @@ def summary(report: Report) -> str:
 
 
 def solver_line(stats: SolverStats, version: str) -> str:
+    queries = "query" if stats.queries == 1 else "queries"
     return (
         f"Checked by PTisPROVER {version} with {stats.solver}: {stats.queries} solver "
-        f"queries used {stats.work:,} work units (budget {stats.budget_per_query:,} per query)."
+        f"{queries} used {stats.work:,} work units (budget {stats.budget_per_query:,} per query)."
     )
 
 

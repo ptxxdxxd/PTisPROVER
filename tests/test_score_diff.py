@@ -109,6 +109,7 @@ def test_only_the_invariant_breaker_changes_score() -> None:
     diff = edited(("x >= 5", "x >= 5 and x != 7"))
     assert width(diff.fall) == 1
     assert diff.kept is None
+    assert json.loads(diff.to_json())["invariants_kept"] == {"can_change": False}
 
 
 def test_declarations_that_change_the_comparison_are_listed() -> None:
@@ -126,6 +127,14 @@ def test_declarations_that_change_the_comparison_are_listed() -> None:
         "bounds of 'x' changed from 0..8 to 0..9",
         "assumption removed: x != 1",
     )
+
+
+def test_without_invariants_the_kept_question_is_not_asked() -> None:
+    no_invariants = loads_toml(OLD[: OLD.index("[[invariants]]")])
+    diff = diff_scores(loads_toml(OLD.replace("x >= 5", "x >= 4")), no_invariants)
+    assert diff.change is Change.DIFFERENT
+    assert "\n  kept" not in render_diff(diff, "9.9")
+    assert json.loads(diff.to_json())["invariants_kept"] is None
 
 
 def test_a_variable_that_changed_type_cannot_be_compared() -> None:

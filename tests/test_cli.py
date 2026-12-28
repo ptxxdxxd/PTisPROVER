@@ -298,7 +298,7 @@ def test_ctrl_c_stops_the_run_instead_of_reading_as_a_spent_budget(
         '[[criteria]]\nid = "c"\nweight = 1\nwhen = "x * x * x + y * y * y == z * z * z"\n',
         encoding="utf-8",
     )
-    ctrl_c = threading.Timer(1, os.kill, (os.getpid(), signal.SIGINT))
+    ctrl_c = threading.Timer(1, signal.raise_signal, (signal.SIGINT,))
     ctrl_c.start()
     code, out, err = run(capsys, "check", str(rubric), "--budget", "400_000_000")
     ctrl_c.join()

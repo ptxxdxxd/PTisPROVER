@@ -213,7 +213,7 @@ above, and it cannot change a decided result.
 
 CI checks this on Linux x86-64 with Python 3.11 to 3.14, and on macOS (Apple silicon) and
 Windows with Python 3.13.
-Whether Z3's builds for other platforms count work identically is untested.
+Other platforms, Intel Macs among them, are untested.
 
 ## Verdict and exit code
 

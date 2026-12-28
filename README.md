@@ -273,8 +273,9 @@ What each example shows is in [examples/README.md](examples/README.md).
 - Bit-vectors support `& | ^`, equality and unsigned ordering only, no arithmetic.
 - The budget bounds solver work, not wall-clock time. There is no timeout.
 - Z3's resource units are specific to one Z3 build, which is why `z3-solver` is pinned
-  exactly. Identical reports have been checked on Linux x86-64 with Python 3.11 to 3.14;
-  macOS and Windows are untested.
+  exactly. CI compares the committed reports, work units included, on Linux x86-64 with Python
+  3.11 to 3.14, and on macOS (Apple silicon) and Windows with Python 3.13. Intel Macs are
+  untested.
 - The HTML report has been checked in Chromium only.
 
 ## Development

@@ -3,7 +3,7 @@
 Solver budgets are counted in Z3 resource units, so a release that changes the pinned
 `z3-solver` can change which questions are decided. Such releases say so here.
 
-## 0.1.0 - 2026-12-24
+## 0.1.0 - 2026-12-28
 
 First tagged release. Pins `z3-solver` 5.4.1.0.
 
@@ -25,6 +25,7 @@ Changes since the repository was published on 2026-11-18:
 - The `better` key on variables, and the perverse-incentive check it turns on.
 - `ptisprover diff`, and `diff_scores` in Python.
 - `examples/research_report.toml`, a rubric that costs a report 0.3 for stating more facts.
+- Tests on macOS and Windows. Reports there match the Linux ones, work units included.
 
 ### Fixed
 

@@ -211,7 +211,8 @@ the budget could change from decided to unknown.
 question that was undecided for lack of budget. It does not help with the other two causes
 above, and it cannot change a decided result.
 
-Reproducibility has been checked on Linux x86-64 with Python 3.11, 3.12, 3.13 and 3.14.
+CI checks this on Linux x86-64 with Python 3.11 to 3.14, and on macOS (Apple silicon) and
+Windows with Python 3.13.
 Whether Z3's builds for other platforms count work identically is untested.
 
 ## Verdict and exit code

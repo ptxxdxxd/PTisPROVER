@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ptisprover"
 version = "0.1.0"
-description = "Find reward hacks, dead criteria and contradictions in grading rubrics before you train on them."
+description = "Find reward hacks, perverse incentives and contradictions in grading rubrics before you train on them."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
